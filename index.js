@@ -52,8 +52,13 @@ async function forward(fileName) {
   const info = currentChannel();
   if (!info || !info.guildId || !info.channelId) return;
   const now = Date.now();
-  if (now - (lastSent[info.channelId] || 0) < 10000) return;
-  lastSent[info.channelId] = now;
+  // 同频道同文件 60 秒只发一次：一次下载会被多个钩子重复触发
+  const dedupKey = info.channelId + "|" + (fileName || "");
+  if (now - (lastSent[dedupKey] || 0) < 60000) return;
+  lastSent[dedupKey] = now;
+  // 清掉过期记录，避免 lastSent 无限涨
+  for (const k in lastSent) { if (now - lastSent[k] >= 60000) delete lastSent[k]; }
+  lastSent[dedupKey] = now;
   const link = `https://discord.com/channels/${info.guildId}/${info.channelId}`;
   const content = [
     `📌 原帖：${info.channelName}`,
