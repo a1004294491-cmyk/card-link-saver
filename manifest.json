@@ -1,6 +1,6 @@
 {
   "name": "CardLinkSaver",
-  "description": "下载角色卡附件时自动把原帖链接转发到私人服务器频道（webhook）",
+  "description": "打开或下载角色卡附件时，自动把原帖链接转发到指定频道（webhook）",
   "authors": [
     {
       "name": "CardLinkSaver",
@@ -11,5 +11,5 @@
   "vendetta": {
     "icon": "ic_download_24px"
   },
-  "hash": "b5b278725c44b716dd400dad3740afff6ba350cb163407db66132a4ef71d234a"
+  "hash": "d994c7c1682e4c1e55bdc28d1e9d55c9c3f791deff289dd9090c0ff03ce277c2"
 }
