@@ -54,10 +54,10 @@ async function forward(fileName) {
   const now = Date.now();
   // 同频道同文件 60 秒只发一次：一次下载会被多个钩子重复触发
   const dedupKey = info.channelId + "|" + (fileName || "");
-  if (now - (lastSent[dedupKey] || 0) < 60000) return;
+  if (now - (lastSent[dedupKey] || 0) < 15000) return;
   lastSent[dedupKey] = now;
   // 清掉过期记录，避免 lastSent 无限涨
-  for (const k in lastSent) { if (now - lastSent[k] >= 60000) delete lastSent[k]; }
+  for (const k in lastSent) { if (now - lastSent[k] >= 15000) delete lastSent[k]; }
   lastSent[dedupKey] = now;
   const link = `https://discord.com/channels/${info.guildId}/${info.channelId}`;
   const content = [
@@ -66,7 +66,7 @@ async function forward(fileName) {
     fileName ? `文件：${fileName}` : "",
     "触发：附件下载（手机）",
   ].filter(Boolean).join("\n");
-  await sendWebhook(content);
+  var r = await sendWebhook(content); if (!r.ok) delete lastSent[dedupKey];
 }
 
 function extractUrls(v, out, depth) {
