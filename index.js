@@ -54,10 +54,10 @@ async function forward(fileName) {
   const now = Date.now();
   // 同频道同文件 4 秒只发一次：一次下载会被多个钩子重复触发
   const dedupKey = info.channelId + "|" + (fileName || "");
-  if (now - (lastSent[dedupKey] || 0) < 4000) return;
+  if (now - (lastSent[dedupKey] || 0) < 8000) return;
   lastSent[dedupKey] = now;
   // 清掉过期记录，避免 lastSent 无限涨
-  for (const k in lastSent) { if (now - lastSent[k] >= 4000) delete lastSent[k]; }
+  for (const k in lastSent) { if (k !== dedupKey && now - lastSent[k] >= 8000) delete lastSent[k]; }
   lastSent[dedupKey] = now;
   const link = `https://discord.com/channels/${info.guildId}/${info.channelId}`;
   const content = [
@@ -74,7 +74,7 @@ function extractUrls(v, out, depth) {
   if (typeof v === "string") { out.push(v); return out; }
   if (Array.isArray(v)) { v.forEach(function (x) { extractUrls(x, out, depth + 1); }); return out; }
   if (typeof v === "object") {
-    ["href","url","uri","link","target","maskedLink","downloadUrl"].forEach(function (k) { if (v[k]) extractUrls(v[k], out, depth + 1); });
+    ["href","url","uri","link","target","maskedLink","downloadUrl","proxy_url","proxyUrl","description","title"].forEach(function (k) { if (v[k]) extractUrls(v[k], out, depth + 1); });
   }
   return out;
 }
@@ -130,7 +130,7 @@ function channelHasCdn() {
     var info=currentChannel(); if(!info) return "";
     var MS=findByStoreName("MessageStore"); var msgs=MS&&MS.getMessages&&MS.getMessages(info.channelId);
     var arr=(msgs&&msgs._array)||msgs||[];
-    for(var i=arr.length-1;i>=0 && i>arr.length-30;i--){ var t=JSON.stringify(arr[i]||{}); var m=t.match(/https?:\/\/cdn\.discordapp\.com\/attachments\/[^"\\ ]+/); if(m) return m[0]; }
+    for(var i=arr.length-1;i>=0 && i>arr.length-30;i--){ var msg=arr[i]||{}; var urls=[]; extractUrls(msg.content,urls,0); (msg.attachments||[]).forEach(function(a){ extractUrls(a,urls,0); }); (msg.embeds||[]).forEach(function(e){ extractUrls(e,urls,0); }); for(var j=0;j<urls.length;j++){ var m=String(urls[j]).match(/https?:\/\/cdn\.discordapp\.com\/attachments\/[^\s"\\)]+/); if(m) return m[0]; } }
   } catch(e){}
   return "";
 }
