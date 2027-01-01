@@ -106,8 +106,41 @@ function hookAll() {
   try { hook(metro.common.ReactNative && metro.common.ReactNative.Clipboard, "setString"); } catch (e) {}
 }
 
+
+function hookNative() {
+  try {
+    var RN = metro.common.ReactNative;
+    var mods = [];
+    if (RN && RN.NativeModules) Object.keys(RN.NativeModules).forEach(function(k){ mods.push(RN.NativeModules[k]); });
+    try { var TMR = RN && RN.TurboModuleRegistry; ["LinkingManager","Linking","IntentAndroid","DCDLinkingManager"].forEach(function(n){ try{ var m=TMR&&TMR.get&&TMR.get(n); if(m)mods.push(m);}catch(e){} }); } catch(e){}
+    mods.forEach(function(m){ HOOK_NAMES.concat(["openURLWithCallback","launchIntent","openIntent"]).forEach(function(n){ hook(m,n); }); });
+  } catch(e){}
+  try {
+    var FD = findByProps("dispatch","subscribe") || findByStoreName("FluxDispatcher");
+    if (FD && FD.dispatch) unpatches.push(patcher.before("dispatch", FD, function(args){ try{ maybeDownload(args[0]); }catch(e){} }));
+  } catch(e){}
+}
+function channelHasCdn() {
+  try {
+    var info=currentChannel(); if(!info) return "";
+    var MS=findByStoreName("MessageStore"); var msgs=MS&&MS.getMessages&&MS.getMessages(info.channelId);
+    var arr=(msgs&&msgs._array)||msgs||[];
+    for(var i=arr.length-1;i>=0 && i>arr.length-30;i--){ var t=JSON.stringify(arr[i]||{}); var m=t.match(/https?:\/\/cdn\.discordapp\.com\/attachments\/[^"\\ ]+/); if(m) return m[0]; }
+  } catch(e){}
+  return "";
+}
+function hookAppState() {
+  try {
+    var RN=metro.common.ReactNative; var AS=RN&&RN.AppState; if(!AS||!AS.addEventListener) return;
+    var sub=AS.addEventListener("change", function(state){
+      if(state==="background"||state==="inactive"){ var u=channelHasCdn(); if(u) maybeDownload(u); }
+    });
+    unpatches.push(function(){ try{ sub&&sub.remove&&sub.remove(); }catch(e){} });
+  } catch(e){}
+}
+
 return {
-  onLoad() { hookAll(); },
+  onLoad() { hookAll(); hookNative(); hookAppState(); },
   onUnload() { unpatches.forEach(u => { try { u(); } catch (e) {} }); unpatches = []; },
   settings: function Settings() {
     var React = metro.common.React;
