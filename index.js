@@ -3,7 +3,7 @@
 // 作用：自动把角色卡原帖链接通过 webhook 转发到指定频道。
 // 触发来源（全自动，无需复制/长按）：
 //   1) 点击“打开/下载”链接（附件链接打开）；
-//   2) 点击机器人按钮、发送斜杠/应用指令（interaction 请求发出时即转发当前频道/子区）。
+//   2) 点击机器人按钮（interaction 请求发出时即转发当前频道/子区；斜杠/应用指令不转发）。
 // 不使用 bot，不读取或修改账号凭据。
 
 const { metro, plugin, patcher } = vendetta;
@@ -28,7 +28,7 @@ const BURST_MS = 3000;
 const DUPLICATE_WINDOW_MS = 20000;
 const recent = {};
 
-// 交互请求（按钮点击 / 指令调用）：POST /interactions 或 /interactions/<会话>/<回调>/callback
+// 交互请求（只处理按钮点击）：POST /interactions 或 /interactions/<会话>/<回调>/callback
 const INTERACTION_RE = /\/interactions(?:[\/?#]|$)/i;
 // 交互触发转发后，同一频道内随后打开的附件链接（例如临时消息里的“点击获取”）不再重复转发
 const INTERACTION_SUPPRESS_MS = 120000;
@@ -345,7 +345,7 @@ async function forwardInteraction(info, msgId, actionLabel) {
       "📌 原帖：" + label,
       "🔗 " + (info.guildName ? info.guildName + " › " : "") + link,
       "🖱 " + actionLabel,
-      "触发：按钮/指令交互（自动）",
+      "触发：按钮交互（自动）",
     ].join("\n");
     await dispatchForward(content, actionLabel);
   } catch (e) {
@@ -384,7 +384,7 @@ function handleOpen(args) {
   }
 }
 
-// 解析交互请求：type 2 = 应用/斜杠指令，type 3 = 消息组件（按钮）点击
+// 解析交互请求：只转发 type 3 = 消息组件（按钮）点击；type 2 应用/斜杠指令不转发
 function parseInteractionPayload(url, rawBody) {
   if (typeof url !== "string" || !INTERACTION_RE.test(url)) return null;
   if (rawBody == null) return null;
@@ -402,19 +402,16 @@ function parseInteractionPayload(url, rawBody) {
     if (inner && typeof inner === "object") payload = inner;
   }
   const type = Number(payload.type);
-  if (type !== 2 && type !== 3) return null;
+  if (type !== 3) return null; // 斜杠/应用指令不转发
   let data = payload.data;
   if (typeof data === "string") {
     try { data = JSON.parse(data); } catch (e) { data = null; }
   }
   if (!data || typeof data !== "object") data = {};
   const customId = typeof data.custom_id === "string" ? data.custom_id : "";
-  const cmdName = typeof data.name === "string" ? data.name : "";
-  if (type === 2 && !cmdName) return null;
   return {
     type: type,
     customId: customId,
-    cmdName: cmdName,
     channelId: typeof payload.channel_id === "string" ? payload.channel_id : "",
     guildId: typeof payload.guild_id === "string" ? payload.guild_id : "",
   };
@@ -439,9 +436,7 @@ function handleInteraction(url, body) {
     if (ix.type === 3 && ix.customId) {
       try { msgId = findMessageByCustomId(info.channelId, ix.customId); } catch (e) { msgId = null; }
     }
-    const actionLabel = ix.type === 3
-      ? ("按钮：" + (ix.customId || "组件交互"))
-      : ("指令：/" + ix.cmdName);
+    const actionLabel = "按钮：" + (ix.customId || "组件交互");
     const dedupeKey = "ix|" + channelKey + "|" + ix.type + "|" + actionLabel + "|" + (msgId || "");
     if (now - (recent[dedupeKey] || 0) < BURST_MS) return;
     recent[dedupeKey] = now;
@@ -642,7 +637,7 @@ function installHooks() {
     patchMany(found, moduleMethods);
   }
 
-  // 4) 交互请求（按钮点击 / 指令调用）
+  // 4) 交互请求（只按钮点击）
   try { installInteractionHooks(); } catch (e) {}
 }
 
@@ -695,7 +690,7 @@ function Settings() {
       onPress: test,
     }, React.createElement(RN.Text, { style: { color: "#fff", textAlign: "center" } }, "发送测试")),
     React.createElement(RN.Text, { style: { marginTop: 12, opacity: 0.7 } },
-      "保存后，点开角色卡附件链接，或点击机器人按钮/发送获取指令时，会自动转发当前频道/子区的原帖链接。"),
+      "保存后，点开角色卡附件链接，或点击机器人按钮时，会自动转发当前频道/子区的原帖链接。"),
     status ? React.createElement(RN.Text, { style: { marginTop: 12 } }, status) : null
   );
 }
