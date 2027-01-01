@@ -327,8 +327,7 @@ async function forward(att, infoArg) {
     const content = [
       "📌 原帖：" + label,
       "🔗 " + (server ? server + " › " : "") + link,
-      "📎 文件：" + fileName,
-      "触发：附件下载（自动）",
+      "────────────────",
     ].join("\n");
     await dispatchForward(content, fileName);
   } catch (e) {
@@ -345,8 +344,7 @@ async function forwardInteraction(info, msgId, actionLabel) {
     const content = [
       "📌 原帖：" + label,
       "🔗 " + (info.guildName ? info.guildName + " › " : "") + link,
-      "🖱 " + actionLabel,
-      "触发：按钮/指令交互（自动）",
+      "────────────────",
     ].join("\n");
     await dispatchForward(content, actionLabel);
   } catch (e) {
