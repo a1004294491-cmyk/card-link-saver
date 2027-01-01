@@ -30,9 +30,10 @@ const recent = {};
 
 // 交互请求（按钮点击 / 指令调用）：POST /interactions 或 /interactions/<会话>/<回调>/callback
 const INTERACTION_RE = /\/interactions(?:[\/?#]|$)/i;
-// 交互触发转发后，同一频道内随后打开的附件链接（例如临时消息里的“点击获取”）不再重复转发
-const INTERACTION_SUPPRESS_MS = 120000;
-let lastInteractionByChannel = {};
+// 同一子区/频道 60 秒内只转发一次：无论触发来源是打开链接、点按钮还是发指令，
+// 一次获取流程里的多个动作（选附件 / 验证并获取 / 我已阅读 / 点击获取）都合并成一条。
+const CHANNEL_COOLDOWN_MS = 60000;
+let lastForwardByChannel = {};
 
 let handling = false;
 let handlingInteraction = false;
@@ -122,8 +123,8 @@ function pruneRecent(now) {
   for (const k in recent) {
     if (now - recent[k] > DUPLICATE_WINDOW_MS) delete recent[k];
   }
-  for (const c in lastInteractionByChannel) {
-    if (now - lastInteractionByChannel[c] > INTERACTION_SUPPRESS_MS * 2) delete lastInteractionByChannel[c];
+  for (const c in lastForwardByChannel) {
+    if (now - lastForwardByChannel[c] > CHANNEL_COOLDOWN_MS * 2) delete lastForwardByChannel[c];
   }
 }
 
@@ -355,10 +356,16 @@ async function forwardInteraction(info, msgId, actionLabel) {
   }
 }
 
-function isInteractionSuppressed(info, now) {
-  if (!info) return false;
-  const t = lastInteractionByChannel[channelKeyOf(info)] || 0;
-  return t > 0 && now - t < INTERACTION_SUPPRESS_MS;
+function isChannelCoolingDown(info, now) {
+  const key = channelKeyOf(info);
+  if (!key) return false;
+  const t = lastForwardByChannel[key] || 0;
+  return t > 0 && now - t < CHANNEL_COOLDOWN_MS;
+}
+
+function markChannelForwarded(info, now) {
+  const key = channelKeyOf(info);
+  if (key) lastForwardByChannel[key] = now;
 }
 
 function handleOpen(args) {
@@ -373,8 +380,9 @@ function handleOpen(args) {
       const now = Date.now();
       if (now - (recent[att.key] || 0) < BURST_MS) return;
       const info = getChannelInfo();
-      if (isInteractionSuppressed(info, now)) return;
+      if (isChannelCoolingDown(info, now)) return;
       recent[att.key] = now;
+      markChannelForwarded(info, now);
       pruneRecent(now);
       forward(att, info);
       return;
@@ -434,6 +442,7 @@ function handleInteraction(url, body) {
     }
     if (!info || !info.channelId) return;
     const now = Date.now();
+    if (isChannelCoolingDown(info, now)) return;
     const channelKey = channelKeyOf(info);
     let msgId = null;
     if (ix.type === 3 && ix.customId) {
@@ -445,7 +454,7 @@ function handleInteraction(url, body) {
     const dedupeKey = "ix|" + channelKey + "|" + ix.type + "|" + actionLabel + "|" + (msgId || "");
     if (now - (recent[dedupeKey] || 0) < BURST_MS) return;
     recent[dedupeKey] = now;
-    lastInteractionByChannel[channelKey] = now;
+    markChannelForwarded(info, now);
     pruneRecent(now);
     forwardInteraction(info, msgId, actionLabel);
   } catch (e) {
@@ -712,7 +721,7 @@ return {
     unpatchFns = [];
     patchedTargets = [];
     storeCache = {};
-    lastInteractionByChannel = {};
+    lastForwardByChannel = {};
     for (const k in recent) delete recent[k];
   },
   settings: Settings,
