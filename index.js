@@ -50,10 +50,9 @@ async function sendWebhook(content) {
 
 async function forward(fileName) {
   const info = currentChannel();
-  if (!info?.guildId) return;
-  if (storage.onlyThreads && !info.isThread) return;
+  if (!info || !info.guildId || !info.channelId) return;
   const now = Date.now();
-  if (now - (lastSent[info.channelId] || 0) < 60000) return;
+  if (now - (lastSent[info.channelId] || 0) < 10000) return;
   lastSent[info.channelId] = now;
   const link = `https://discord.com/channels/${info.guildId}/${info.channelId}`;
   const content = [
@@ -65,35 +64,50 @@ async function forward(fileName) {
   await sendWebhook(content);
 }
 
-function maybeDownload(rawUrl) {
-  var u = String(rawUrl || "");
-  if (!/cdn\.discordapp\.com|media\.discordcdn\.net/.test(u)) return;
-  if (!/\/attachments\//.test(u) && !/\.(png|json|charx|webp|zip)(\?|$)/i.test(u)) return;
-  var fileName = "";
-  try { fileName = decodeURIComponent(u.split("/").pop().split("?")[0] || ""); } catch (e) {}
-  forward(fileName);
+function extractUrls(v, out, depth) {
+  if (!v || depth > 3) return out;
+  if (typeof v === "string") { out.push(v); return out; }
+  if (Array.isArray(v)) { v.forEach(function (x) { extractUrls(x, out, depth + 1); }); return out; }
+  if (typeof v === "object") {
+    ["href","url","uri","link","target","maskedLink","downloadUrl"].forEach(function (k) { if (v[k]) extractUrls(v[k], out, depth + 1); });
+  }
+  return out;
+}
+function maybeDownload() {
+  var urls = [];
+  for (var i = 0; i < arguments.length; i++) extractUrls(arguments[i], urls, 0);
+  for (var j = 0; j < urls.length; j++) {
+    var u = urls[j];
+    if (!/cdn\.discordapp\.com|media\.discordcdn\.net/.test(u)) continue;
+    if (!/\/attachments\//.test(u) && !/\.(png|json|charx|webp|zip)(\?|$)/i.test(u)) continue;
+    var fileName = "";
+    try { fileName = decodeURIComponent(u.split("/").pop().split("?")[0] || ""); } catch (e) {}
+    storage.lastTrigger = u.slice(0, 120);
+    forward(fileName);
+    return;
+  }
 }
 function hook(obj, name) {
   try {
-    if (obj && typeof obj[name] === "function") unpatches.push(patcher.before(name, obj, function (args) { maybeDownload(args && args[0]); }));
+    if (obj && typeof obj[name] === "function") unpatches.push(patcher.before(name, obj, function (args) { maybeDownload.apply(null, args || []); }));
   } catch (e) {}
+}
+var HOOK_NAMES = ["openURL","openUrl","openURLWithFallback","openMaskedLink","handleMaskedLink","handleURL","handleUrl","openExternalLink","openLink","navigateToURL","openBrowser","launchURL"];
+function hookAll() {
+  HOOK_NAMES.forEach(function (name) {
+    try { hook(findByProps(name), name); } catch (e) {}
+    try {
+      if (metro.findAll) metro.findAll(function (m) { return m && typeof m[name] === "function"; }).forEach(function (m) { hook(m, name); });
+    } catch (e) {}
+  });
+  try { hook(findByProps("openURL", "canOpenURL"), "openURL"); } catch (e) {}
+  try { hook(metro.common.ReactNative && metro.common.ReactNative.Linking, "openURL"); } catch (e) {}
+  try { hook(findByProps("setString", "getString"), "setString"); } catch (e) {}
+  try { hook(metro.common.ReactNative && metro.common.ReactNative.Clipboard, "setString"); } catch (e) {}
 }
 
 return {
-  onLoad() {
-    // Hook URL opening (attachment tap -> browser/download)
-    // 机器人面板「打开下载链接」是 masked link，走 Discord 内部 LinkingUtils，不一定是 RN Linking，全钩
-    try { hook(findByProps("openURL", "canOpenURL"), "openURL"); } catch (e) {}
-    try { hook(findByProps("openURLWithFallback"), "openURLWithFallback"); } catch (e) {}
-    try { hook(findByProps("openURL"), "openURL"); } catch (e) {}
-    try { hook(metro.common.ReactNative && metro.common.ReactNative.Linking, "openURL"); } catch (e) {}
-    try {
-      if (metro.findAll) metro.findAll(function (m) { return m && typeof m.openURL === "function"; }).forEach(function (m) { hook(m, "openURL"); });
-    } catch (e) {}
-    // 复制下载链接也算触发
-    try { hook(findByProps("setString", "getString"), "setString"); } catch (e) {}
-    try { hook(metro.common.ReactNative && metro.common.ReactNative.Clipboard, "setString"); } catch (e) {}
-  },
+  onLoad() { hookAll(); },
   onUnload() { unpatches.forEach(u => { try { u(); } catch (e) {} }); unpatches = []; },
   settings: function Settings() {
     var React = metro.common.React;
