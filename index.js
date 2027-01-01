@@ -30,9 +30,25 @@ function currentChannel() {
   } catch (e) { return null; }
 }
 
-async function forward(fileName) {
+async function sendWebhook(content) {
   const url = (storage.webhookUrl || "").trim();
-  if (!/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//.test(url)) return;
+  if (!url) return { ok: false, msg: "webhook 没填喵，先粘贴地址再点保存" };
+  if (!/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//.test(url)) return { ok: false, msg: "webhook 地址不对喵，要 https://discord.com/api/webhooks/ 开头" };
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "CardLinkSaver", content }),
+    });
+    if (res && (res.ok || res.status === 204)) return { ok: true, msg: "发送成功喵，去私人频道看看" };
+    return { ok: false, msg: "发送失败，HTTP " + (res ? res.status : "?") + "，webhook 可能已删/填错" };
+  } catch (e) {
+    console.error("[CardLinkSaver]", e);
+    return { ok: false, msg: "发送失败喵：" + (e && e.message ? e.message : e) };
+  }
+}
+
+async function forward(fileName) {
   const info = currentChannel();
   if (!info?.guildId) return;
   if (storage.onlyThreads && !info.isThread) return;
@@ -46,13 +62,7 @@ async function forward(fileName) {
     fileName ? `文件：${fileName}` : "",
     "触发：附件下载（手机）",
   ].filter(Boolean).join("\n");
-  try {
-    await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "CardLinkSaver", content }),
-    });
-  } catch (e) { console.error("[CardLinkSaver]", e); }
+  await sendWebhook(content);
 }
 
 function maybeDownload(rawUrl) {
@@ -86,24 +96,44 @@ return {
   },
   onUnload() { unpatches.forEach(u => { try { u(); } catch (e) {} }); unpatches = []; },
   settings: function Settings() {
-    try {
-      var React = metro.common.React;
-      var RN = metro.common.ReactNative;
-      if (!React || !RN) return null;
-      return React.createElement(RN.View, { style: { padding: 16 } },
-        React.createElement(RN.Text, { style: { marginBottom: 8 } }, "Webhook URL（私人频道 webhook）"),
-        React.createElement(RN.TextInput, {
-          defaultValue: storage.webhookUrl || "",
-          placeholder: "https://discord.com/api/webhooks/...",
-          autoCapitalize: "none",
-          autoCorrect: false,
-          onChangeText: function (v) { storage.webhookUrl = v.trim(); }, onEndEditing: function (e) { storage.webhookUrl = (e.nativeEvent.text || "").trim(); },
-          style: { borderWidth: 1, borderColor: "#888", borderRadius: 8, padding: 10 }
-        }),
-        React.createElement(RN.TouchableOpacity, { style: { marginTop: 12, padding: 10, backgroundColor: "#5865F2", borderRadius: 8 }, onPress: function () { forward("测试"); } },
-          React.createElement(RN.Text, { style: { color: "#fff", textAlign: "center" } }, "发送测试"))
-      );
-    } catch (e) { return null; }
+    var React = metro.common.React;
+    var RN = metro.common.ReactNative;
+    if (!React || !RN) return null;
+    var state = React.useState("");
+    var status = state[0], setStatus = state[1];
+    var inputState = React.useState(storage.webhookUrl || "");
+    var input = inputState[0], setInput = inputState[1];
+    function save() {
+      storage.webhookUrl = (input || "").trim();
+      setStatus(storage.webhookUrl ? "已保存喵" : "已清空喵");
+      return storage.webhookUrl;
+    }
+    function test() {
+      save();
+      setStatus("发送中喵…");
+      // 测试不走 forward：不查当前频道/子区/防抖，设置页也能发
+      sendWebhook("CardLinkSaver 测试喵，看到这条说明 webhook 通了").then(function (r) {
+        setStatus(r.msg);
+        try { if (RN.Alert) RN.Alert.alert("CardLinkSaver", r.msg); } catch (e) {}
+      });
+    }
+    return React.createElement(RN.View, { style: { padding: 16 } },
+      React.createElement(RN.Text, { style: { marginBottom: 8 } }, "Webhook URL（私人频道 webhook）"),
+      React.createElement(RN.TextInput, {
+        value: input,
+        placeholder: "https://discord.com/api/webhooks/...",
+        autoCapitalize: "none",
+        autoCorrect: false,
+        onChangeText: function (v) { setInput(v); storage.webhookUrl = v.trim(); },
+        onEndEditing: function (e) { var v = (e.nativeEvent.text || "").trim(); setInput(v); storage.webhookUrl = v; },
+        style: { borderWidth: 1, borderColor: "#888", borderRadius: 8, padding: 10 }
+      }),
+      React.createElement(RN.TouchableOpacity, { style: { marginTop: 12, padding: 10, backgroundColor: "#5865F2", borderRadius: 8 }, onPress: save },
+        React.createElement(RN.Text, { style: { color: "#fff", textAlign: "center" } }, "保存")),
+      React.createElement(RN.TouchableOpacity, { style: { marginTop: 12, padding: 10, backgroundColor: "#5865F2", borderRadius: 8 }, onPress: test },
+        React.createElement(RN.Text, { style: { color: "#fff", textAlign: "center" } }, "发送测试")),
+      status ? React.createElement(RN.Text, { style: { marginTop: 12 } }, status) : null
+    );
   },
 };
 })();
