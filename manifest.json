@@ -1,6 +1,6 @@
 {
   "name": "CardLinkSaver",
-  "description": "打开或下载角色卡附件时，自动把原帖链接转发到指定频道（webhook）",
+  "description": "点击机器人按钮/发送获取指令或打开角色卡附件链接时，自动把当前频道/子区的原帖链接转发到指定频道（webhook）",
   "authors": [
     {
       "name": "CardLinkSaver",
@@ -11,5 +11,5 @@
   "vendetta": {
     "icon": "ic_download_24px"
   },
-  "hash": "d994c7c1682e4c1e55bdc28d1e9d55c9c3f791deff289dd9090c0ff03ce277c2"
+  "hash": "f0be0478fb88708404bd0ef16d8af72a3a26fc3707169c773df16a0d57ba94a4"
 }
