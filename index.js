@@ -56,24 +56,33 @@ async function forward(fileName) {
 }
 
 function maybeDownload(rawUrl) {
-  const u = String(rawUrl || "");
+  var u = String(rawUrl || "");
   if (!/cdn\.discordapp\.com|media\.discordcdn\.net/.test(u)) return;
-  if (!/\.(png|json|charx|webp|zip)(\?|$)/i.test(u)) return;
-  const fileName = decodeURIComponent(u.split("/").pop()?.split("?")[0] || "");
+  if (!/\/attachments\//.test(u) && !/\.(png|json|charx|webp|zip)(\?|$)/i.test(u)) return;
+  var fileName = "";
+  try { fileName = decodeURIComponent(u.split("/").pop().split("?")[0] || ""); } catch (e) {}
   forward(fileName);
+}
+function hook(obj, name) {
+  try {
+    if (obj && typeof obj[name] === "function") unpatches.push(patcher.before(name, obj, function (args) { maybeDownload(args && args[0]); }));
+  } catch (e) {}
 }
 
 return {
   onLoad() {
     // Hook URL opening (attachment tap -> browser/download)
+    // 机器人面板「打开下载链接」是 masked link，走 Discord 内部 LinkingUtils，不一定是 RN Linking，全钩
+    try { hook(findByProps("openURL", "canOpenURL"), "openURL"); } catch (e) {}
+    try { hook(findByProps("openURLWithFallback"), "openURLWithFallback"); } catch (e) {}
+    try { hook(findByProps("openURL"), "openURL"); } catch (e) {}
+    try { hook(metro.common.ReactNative && metro.common.ReactNative.Linking, "openURL"); } catch (e) {}
     try {
-      const Linking = findByProps("openURL", "canOpenURL");
-      if (Linking?.openURL) unpatches.push(patcher.before("openURL", Linking, (args) => maybeDownload(args[0])));
+      if (metro.findAll) metro.findAll(function (m) { return m && typeof m.openURL === "function"; }).forEach(function (m) { hook(m, "openURL"); });
     } catch (e) {}
-    try {
-      const Browser = findByProps("openURLWithFallback");
-      if (Browser?.openURLWithFallback) unpatches.push(patcher.before("openURLWithFallback", Browser, (args) => maybeDownload(args[0])));
-    } catch (e) {}
+    // 复制下载链接也算触发
+    try { hook(findByProps("setString", "getString"), "setString"); } catch (e) {}
+    try { hook(metro.common.ReactNative && metro.common.ReactNative.Clipboard, "setString"); } catch (e) {}
   },
   onUnload() { unpatches.forEach(u => { try { u(); } catch (e) {} }); unpatches = []; },
   settings: function Settings() {
@@ -88,9 +97,11 @@ return {
           placeholder: "https://discord.com/api/webhooks/...",
           autoCapitalize: "none",
           autoCorrect: false,
-          onChangeText: function (v) { storage.webhookUrl = v.trim(); },
+          onChangeText: function (v) { storage.webhookUrl = v.trim(); }, onEndEditing: function (e) { storage.webhookUrl = (e.nativeEvent.text || "").trim(); },
           style: { borderWidth: 1, borderColor: "#888", borderRadius: 8, padding: 10 }
-        })
+        }),
+        React.createElement(RN.TouchableOpacity, { style: { marginTop: 12, padding: 10, backgroundColor: "#5865F2", borderRadius: 8 }, onPress: function () { forward("测试"); } },
+          React.createElement(RN.Text, { style: { color: "#fff", textAlign: "center" } }, "发送测试"))
       );
     } catch (e) { return null; }
   },
