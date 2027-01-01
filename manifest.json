@@ -1,0 +1,15 @@
+{
+  "name": "CardLinkSaver",
+  "description": "下载角色卡附件时自动把原帖链接转发到私人服务器频道（webhook）",
+  "authors": [
+    {
+      "name": "CardLinkSaver",
+      "id": "0"
+    }
+  ],
+  "main": "index.js",
+  "vendetta": {
+    "icon": "ic_download_24px"
+  },
+  "hash": "6eb01669992869cabf158e1752799435853f044c3a367ff9bcc9ec98ef546fd9"
+}
