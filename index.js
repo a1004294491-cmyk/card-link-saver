@@ -52,12 +52,12 @@ async function forward(fileName) {
   const info = currentChannel();
   if (!info || !info.guildId || !info.channelId) return;
   const now = Date.now();
-  // 同频道同文件 60 秒只发一次：一次下载会被多个钩子重复触发
+  // 同频道同文件 4 秒只发一次：一次下载会被多个钩子重复触发
   const dedupKey = info.channelId + "|" + (fileName || "");
-  if (now - (lastSent[dedupKey] || 0) < 15000) return;
+  if (now - (lastSent[dedupKey] || 0) < 4000) return;
   lastSent[dedupKey] = now;
   // 清掉过期记录，避免 lastSent 无限涨
-  for (const k in lastSent) { if (now - lastSent[k] >= 15000) delete lastSent[k]; }
+  for (const k in lastSent) { if (now - lastSent[k] >= 4000) delete lastSent[k]; }
   lastSent[dedupKey] = now;
   const link = `https://discord.com/channels/${info.guildId}/${info.channelId}`;
   const content = [
